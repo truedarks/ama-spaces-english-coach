@@ -1,0 +1,204 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Onboarding
+  onboardingCompleted Boolean @default(false)
+  baselineCompleted   Boolean @default(false)
+  
+  // Program
+  programStartDate DateTime?
+  programDuration  Int?      // 8 or 12 weeks
+  currentWeek      Int       @default(0)
+  currentDay       Int       @default(0)
+  
+  // Progress tracking
+  assessments      Assessment[]
+  practiceSessions PracticeSession[]
+  progressMetrics  ProgressMetric[]
+  streak           Streak?
+  badges           UserBadge[]
+  dailyGoals       DailyGoal[]
+  
+  @@map("users")
+}
+
+model Assessment {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String   // "baseline_monologue" | "baseline_retelling" | "baseline_qa"
+  taskNumber  Int      // 1, 2, or 3
+  completedAt DateTime @default(now())
+  
+  // Metrics
+  wpm              Float?
+  pauseDuration    Float?  // average pause duration in seconds
+  fillerFrequency  Float?  // fillers per minute
+  phraseComplexity Float?  // percentage of advanced collocations
+  coverageScore    Float?  // for retelling tasks
+  transcript       String?
+  audioUrl         String?
+  
+  // Additional data
+  metadata String?
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("assessments")
+}
+
+model PracticeSession {
+  id          String   @id @default(cuid())
+  userId      String
+  moduleType  String   // "chunks" | "shadowing" | "retelling" | "ama_simulation" | "cold_call"
+  completedAt DateTime @default(now())
+  duration    Int      // seconds
+  
+  // Module-specific metrics
+  metrics     String   // flexible JSON for different module types
+  
+  // Content references
+  contentId   String?  // ID of phrase, clip, question used
+  transcript  String?
+  audioUrl    String?
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("practice_sessions")
+}
+
+model ProgressMetric {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @default(now())
+  metricType String  // "wpm" | "filler_rate" | "shadowing_accuracy" | "retelling_coverage"
+  value     Float
+  context   String?  // additional context
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, date])
+  @@map("progress_metrics")
+}
+
+model Streak {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  current    Int      @default(0)
+  longest    Int      @default(0)
+  lastActive DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("streaks")
+}
+
+model UserBadge {
+  id        String   @id @default(cuid())
+  userId    String
+  badgeType String  // "first_session" | "week_complete" | "streak_7" | etc.
+  earnedAt  DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("user_badges")
+}
+
+model DailyGoal {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @default(now())
+  target    Int      // minutes
+  completed Int      @default(0)
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, date])
+  @@map("daily_goals")
+}
+
+// Content Library Models
+
+model PhraseBank {
+  id          String   @id @default(cuid())
+  category    String   // "greetings" | "transitions" | "compliments" | "hostile_handling" | "moderation" | "closing"
+  phrase      String
+  translation String?  // Russian translation
+  audioUrl    String?  // native speaker audio
+  difficulty  Int      @default(1) // 1-5
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("phrase_banks")
+}
+
+model ShadowingClip {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  audioUrl    String
+  transcript  String
+  duration    Int      // seconds
+  difficulty  Int      @default(1) // 1-5
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("shadowing_clips")
+}
+
+model RetellingClip {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  audioUrl    String
+  transcript  String
+  keyPhrases  String   // array of key phrases/concepts (JSON string)
+  duration    Int      // seconds
+  difficulty  Int      @default(1) // 1-5
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("retelling_clips")
+}
+
+model AmaQuestion {
+  id          String   @id @default(cuid())
+  category    String   // "friendly" | "technical" | "challenging" | "off_topic" | "hostile"
+  question    String
+  difficulty  Int      @default(1) // 1-5
+  suggestedMarkers String? // array of suggested diplomatic markers (JSON string)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("ama_questions")
+}
+
+model ProgramTemplate {
+  id          String   @id @default(cuid())
+  week        Int
+  day         Int
+  moduleTypes  String   // array of module types for this day (JSON string)
+  contentIds   String?  // optional specific content IDs (JSON string)
+  rules       String?   // rule conditions for this day (JSON string)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([week, day], name: "week_day")
+  @@map("program_templates")
+}
+
